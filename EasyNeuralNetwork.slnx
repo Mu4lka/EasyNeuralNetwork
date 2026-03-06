@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="EasyNeuralNetwork/EasyNeuralNetwork.csproj" />
+  <Project Path="YasyNeuralNetwork.Host/YasyNeuralNetwork.Host.csproj" />
+</Solution>
