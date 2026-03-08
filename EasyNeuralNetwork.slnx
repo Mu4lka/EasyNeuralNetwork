@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="ConsoleTrainer/ConsoleTrainer.csproj" Id="7034a87b-6f7b-48ea-ae2b-6eefa3e5e99c" />
   <Project Path="EasyNeuralNetwork/EasyNeuralNetwork.csproj" />
   <Project Path="YasyNeuralNetwork.Host/YasyNeuralNetwork.Host.csproj" />
 </Solution>

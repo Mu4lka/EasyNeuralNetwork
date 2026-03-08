@@ -1,24 +1,20 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace EasyNeuralNetwork;
 
-namespace EasyNeuralNetwork;
-
-public class Layer
+internal class Layer
 {
-    private Neuron[] _neurons;
+    private readonly Neuron[] _neurons;
 
-    internal Layer(LayerType type, int neuronsCount, int neuronInputs)
+    internal Layer(
+        Func<float, float> activationFunction,
+        Func<float, float> activationFunctionDerivative,
+        int neuronsCount,
+        int neuronInputs)
     {
         _neurons = new Neuron[neuronsCount];
 
         for (int i = 0; i < neuronsCount; i++)
-            _neurons[i] = new Neuron(neuronInputs);
-
-        Type = type;
+            _neurons[i] = new Neuron(neuronInputs, activationFunction, activationFunctionDerivative);
     }
-
-    public LayerType Type { get; }
 
     public int NeuronsCount => _neurons.Length;
 
@@ -27,7 +23,7 @@ public class Layer
     /// <summary>
     /// Расчет направления нейронов
     /// </summary>
-    public float[] Forward(float[] input, float[] output)
+    public float[] Forward(float[] input, float[]? output)
     {
         if (input.Length != _neurons[0].Weights.Length)
             throw new ArgumentException("Количество входных значений не соответствует количеству входов нейрона");
@@ -39,5 +35,25 @@ public class Layer
             output[i] = _neurons[i].Forward(input);
 
         return output;
+    }
+
+    /// <summary>
+    /// Корректировка направления в случае ошибки
+    /// </summary>
+    public float[] Backward(float[] errors, float learningRate)
+    {
+        float[] nextErrors = new float[_neurons[0].Weights.Length];
+
+        for (int i = 0; i < _neurons.Length; i++)
+        {
+            float[] weights = _neurons[i].Weights;
+
+            float delta = _neurons[i].Backward(errors[i], learningRate);
+
+            for (int j = 0; j < weights.Length; j++)
+                nextErrors[j] += delta * weights[j];
+        }
+
+        return nextErrors;
     }
 }

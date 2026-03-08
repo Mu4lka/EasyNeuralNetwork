@@ -3,24 +3,35 @@
 /// <summary>
 /// Нейрон
 /// </summary>
-public class Neuron
+internal class Neuron
 {
-    private float[] _weights;
-    private float _bias;
+    private readonly float[] _weights;
+
     /// <summary>
     /// Смещение
     /// </summary>
-    public float[] Weights => _weights;
+    private float _bias;
+    private float _lastOutput;
+    private float[] _lastInputs = null!;
+    private Func<float, float> _activationFunction;
+    private Func<float, float> _activationFunctionDerivative;
 
-    internal Neuron(int countInputs)
+    internal Neuron(
+        int countInputs,
+        Func<float, float> activationFunction,
+        Func<float, float> activationFunctionDerivative)
     {
         _weights = new float[countInputs];
+        _activationFunction = activationFunction;
+        _activationFunctionDerivative = activationFunctionDerivative;
 
         for (int i = 0; i < countInputs; i++)
             _weights[i] = NextRandomFloat();
 
         _bias = NextRandomFloat();
     }
+
+    public float[] Weights => _weights;
 
     /// <summary>
     /// Расчет направления
@@ -33,22 +44,39 @@ public class Neuron
         if (input.Length != _weights.Length)
             throw new ArgumentException("Количество входных значений не соответствует количеству весов нейрона");
 
+        _lastInputs = input;
+
         float sum = _bias;
 
-        var weights = _weights;
-        var len = weights.Length;
+        for (int i = 0; i < _weights.Length; i++)
+            sum += _weights[i] * input[i];
 
-        for (int i = 0; i < len; i++)
-            sum += weights[i] * input[i];
-
-        return Sigmoid(sum);
+        _lastOutput = _activationFunction(sum);
+        return _lastOutput;
     }
 
-    private static float Sigmoid(float sum)
-        => 1f / (1f + MathF.Exp(-sum));
+    public float Backward(float error, float learningRate, float regularizationRate = 0.001f)
+    {
+        float derivative = _activationFunctionDerivative(_lastOutput);
+
+        float delta = error * derivative;
+
+        // Обновление весов
+        for (int i = 0; i < _weights.Length; i++)
+        {
+            // L2 регуляризация
+            float reg = regularizationRate * _weights[i];
+
+            _weights[i] += learningRate * (delta * _lastInputs[i] - reg);
+        }
+
+        _bias += learningRate * delta;
+
+        return delta;
+    }
 
     /// <summary>
-    /// Возращает следующиее псевдо-рандомное число от -1 до 1
+    /// Возращает следующее псевдо-рандомное число от -1 до 1
     /// </summary>
     private static float NextRandomFloat()
         => Random.Shared.NextSingle() * 2f - 1f;
