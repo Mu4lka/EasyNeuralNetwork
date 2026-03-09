@@ -1,59 +1,155 @@
-﻿namespace EasyNeuralNetwork;
+﻿using EasyNeuralNetwork.Activations;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
+namespace EasyNeuralNetwork;
 
 internal class Layer
 {
-    private readonly Neuron[] _neurons;
+    private readonly float[] _weights;
+    private readonly float[] _bias;
+
+    private readonly int _weightOffset;
+    private readonly int _biasOffset;
+
+    private readonly int _neurons;
+    private readonly int _inputs;
+
+    private readonly IActivationFunction _activation;
+
+    private readonly float[] _backwardBuffer;
+
+    private float[] _lastInput = null!;
+    private float[] _lastOutput = null!;
 
     internal Layer(
-        Func<float, float> activationFunction,
-        Func<float, float> activationFunctionDerivative,
-        int neuronsCount,
-        int neuronInputs)
+        IActivationFunction activation,
+        float[] weights,
+        float[] bias,
+        int weightOffset,
+        int biasOffset,
+        int neurons,
+        int inputs)
     {
-        _neurons = new Neuron[neuronsCount];
+        _activation = activation;
 
-        for (int i = 0; i < neuronsCount; i++)
-            _neurons[i] = new Neuron(neuronInputs, activationFunction, activationFunctionDerivative);
+        _weights = weights;
+        _bias = bias;
+
+        _weightOffset = weightOffset;
+        _biasOffset = biasOffset;
+
+        _neurons = neurons;
+        _inputs = inputs;
+
+        _backwardBuffer = new float[inputs];
     }
 
-    public int NeuronsCount => _neurons.Length;
+    public int NeuronsCount => _neurons;
 
-    public decimal NeuronsConnections => _neurons.Select(x => x.Weights.Length).Sum();
+    public decimal NeuronsConnections => _neurons * _inputs;
 
-    /// <summary>
-    /// Расчет направления нейронов
-    /// </summary>
     public float[] Forward(float[] input, float[]? output)
     {
-        if (input.Length != _neurons[0].Weights.Length)
-            throw new ArgumentException("Количество входных значений не соответствует количеству входов нейрона");
+        _lastInput = input;
 
-        if (output == null || output.Length != _neurons.Length)
-            output = new float[_neurons.Length];
+        if (output == null || output.Length != _neurons)
+            output = new float[_neurons];
 
-        for (int i = 0; i < _neurons.Length; i++)
-            output[i] = _neurons[i].Forward(input);
+        _lastOutput = output;
+
+        var weights = _weights;
+        var bias = _bias;
+        var activation = _activation;
+
+        int simd = Vector<float>.Count;
+
+        int offset = _weightOffset;
+
+        for (int n = 0; n < _neurons; n++)
+        {
+            float sum = bias[_biasOffset + n];
+
+            int i = 0;
+
+            for (; i <= _inputs - simd; i += simd)
+            {
+                var vInput = new Vector<float>(input, i);
+                var vWeight = new Vector<float>(weights, offset + i);
+
+                sum += Vector.Dot(vInput, vWeight);
+            }
+
+            for (; i < _inputs; i++)
+                sum += weights[offset + i] * input[i];
+
+            output[n] = activation.Activate(sum);
+
+            offset += _inputs;
+        }
 
         return output;
     }
 
-    /// <summary>
-    /// Корректировка направления в случае ошибки
-    /// </summary>
     public float[] Backward(float[] errors, float learningRate)
     {
-        float[] nextErrors = new float[_neurons[0].Weights.Length];
+        var weights = _weights;
+        var input = _lastInput;
+        var output = _lastOutput;
+        var bias = _bias;
+        var activation = _activation;
+        var buffer = _backwardBuffer;
 
-        for (int i = 0; i < _neurons.Length; i++)
+        int simd = Vector<float>.Count;
+
+        for (int i = 0; i < buffer.Length; i++)
+            buffer[i] = 0f;
+
+        int offset = _weightOffset;
+
+        for (int n = 0; n < _neurons; n++)
         {
-            float[] weights = _neurons[i].Weights;
+            float derivative = activation.Derivative(output[n]);
+            float delta = errors[n] * derivative;
 
-            float delta = _neurons[i].Backward(errors[i], learningRate);
+            var deltaVec = new Vector<float>(delta);
 
-            for (int j = 0; j < weights.Length; j++)
-                nextErrors[j] += delta * weights[j];
+            int i = 0;
+
+            for (; i <= _inputs - simd; i += simd)
+            {
+                int index = offset + i;
+
+                var w = new Vector<float>(weights, index);
+                var inp = new Vector<float>(input, i);
+
+                var err = new Vector<float>(buffer, i);
+                err += w * deltaVec;
+                err.CopyTo(buffer, i);
+
+                var grad = deltaVec * inp;
+
+                w += grad * learningRate;
+
+                w.CopyTo(weights, index);
+            }
+
+            for (; i < _inputs; i++)
+            {
+                int index = offset + i;
+
+                float weight = weights[index];
+
+                buffer[i] += delta * weight;
+
+                weights[index] += learningRate * (delta * input[i]);
+            }
+
+            bias[_biasOffset + n] += learningRate * delta;
+
+            offset += _inputs;
         }
 
-        return nextErrors;
+        return buffer;
     }
 }

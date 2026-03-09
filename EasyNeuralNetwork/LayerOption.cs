@@ -1,5 +1,7 @@
-﻿namespace EasyNeuralNetwork;
+﻿using EasyNeuralNetwork.Activations;
 
-internal record LayerOption(int NeuronsCount,
-    Func<float, float> ActivationFunction,
-    Func<float, float> ActivationFunctionDerivative);
+namespace EasyNeuralNetwork;
+
+internal record LayerOption(
+    int NeuronsCount,
+    IActivationFunction ActivationFunction);

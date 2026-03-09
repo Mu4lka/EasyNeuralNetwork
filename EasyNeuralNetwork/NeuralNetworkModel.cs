@@ -5,63 +5,78 @@
 /// </summary>
 public class NeuralNetworkModel
 {
-    private Layer[] _layers;
+    private readonly Layer[] _layers;
+
+    private readonly float[] _allWeights;
+    private readonly float[] _allBias;
+
+    private readonly List<float> _lossHistory = new();
+
+    public IReadOnlyList<float> LossHistory => _lossHistory;
+
+    public int LayerCount => _layers.Length;
+
+    public decimal NeuronsCount => _layers.Sum(l => l.NeuronsCount);
+
+    public decimal NeuronsConnections => _layers.Sum(l => l.NeuronsConnections);
+
+    public int TrainSteps { get; private set; }
 
     internal NeuralNetworkModel(
         int inputSize,
         LayerOption[] layerOptions)
     {
-        List<Layer> layers = new(layerOptions.Length + 1);
+        int totalWeights = 0;
+        int totalBias = 0;
 
-        var nextInputs = inputSize;
+        int nextInputs = inputSize;
 
-        foreach (var innerLayer in layerOptions)
+        foreach (var layer in layerOptions)
         {
-            var layer = new Layer(
-                innerLayer.ActivationFunction,
-                innerLayer.ActivationFunctionDerivative,
-                innerLayer.NeuronsCount,
-                nextInputs);
+            totalWeights += layer.NeuronsCount * nextInputs;
+            totalBias += layer.NeuronsCount;
 
-            nextInputs = innerLayer.NeuronsCount;
+            nextInputs = layer.NeuronsCount;
+        }
 
-            layers.Add(layer);
+        _allWeights = new float[totalWeights];
+        _allBias = new float[totalBias];
+
+        for (int i = 0; i < _allWeights.Length; i++)
+            _allWeights[i] = Random.Shared.NextSingle() * 2f - 1f;
+
+        for (int i = 0; i < _allBias.Length; i++)
+            _allBias[i] = Random.Shared.NextSingle() * 2f - 1f;
+
+        List<Layer> layers = new(layerOptions.Length);
+
+        int weightOffset = 0;
+        int biasOffset = 0;
+
+        nextInputs = inputSize;
+
+        foreach (var option in layerOptions)
+        {
+            layers.Add(new Layer(
+                option.ActivationFunction,
+                _allWeights,
+                _allBias,
+                weightOffset,
+                biasOffset,
+                option.NeuronsCount,
+                nextInputs));
+
+            weightOffset += option.NeuronsCount * nextInputs;
+            biasOffset += option.NeuronsCount;
+
+            nextInputs = option.NeuronsCount;
         }
 
         _layers = [.. layers];
     }
 
-    private List<float> _lossHistory = new();
-
-    /// <summary>
-    /// История значения ошибки
-    /// </summary>
-    public IReadOnlyList<float> LossHistory => _lossHistory;
-
-    /// <summary>
-    /// Количество слоев
-    /// </summary>
-    public int LayerCount => _layers.Length;
-
-    /// <summary>
-    /// Количество нейронов в слое
-    /// </summary>
-    public decimal NeuronsCount => _layers.Select(l => l.NeuronsCount).Sum();
-
-    /// <summary>
-    /// Количество нейроных связей в моделе
-    /// </summary>
-    public decimal NeuronsConnections => _layers.Select(l => l.NeuronsConnections).Sum();
-
-    /// <summary>
-    /// Тренеровочных шагов за обучение
-    /// </summary>
-    public int TrainSteps { get; private set; }
-
-    /// <summary>
-    /// Обучать
-    /// </summary>
-    public void Train(float[] input,
+    public void Train(
+        float[] input,
         float[] target,
         float learningRate,
         bool enableBackward = true,
@@ -80,17 +95,15 @@ public class NeuralNetworkModel
             loss += e * e;
         }
 
-        if(TrainSteps % historyStepCount == 0)
+        if (TrainSteps % historyStepCount == 0)
             _lossHistory.Add(loss / outputs.Length);
 
         if (enableBackward)
         {
             for (int i = _layers.Length - 1; i >= 0; i--)
-            {
                 errors = _layers[i].Backward(errors, learningRate);
-            }
         }
-        
+
         TrainSteps++;
     }
 

@@ -1,10 +1,11 @@
-﻿namespace EasyNeuralNetwork;
+﻿using EasyNeuralNetwork.Activations;
+
+namespace EasyNeuralNetwork;
 
 public class LayerOptionBuilder
 {
     private int _neuronsCount = 1;
-    private Func<float, float> _activationFunction = ActivationFunctions.GetActivationFunction(ActivationFunctionType.Sigmoid);
-    private Func<float, float> _activationFunctionDerivative = ActivationFunctions.GetActivationFunctionDerivative(ActivationFunctionType.Sigmoid);
+    private IActivationFunction _activationFunction  = new SigmoidActivation();
 
     /// <summary>
     /// Устновить количество нейронов в слое
@@ -25,30 +26,11 @@ public class LayerOptionBuilder
     /// </summary>
     /// <param name="activationFunction">Функция активации</param>
     /// <param name="activationFunctionDerivative">Производная</param>
-    public LayerOptionBuilder SetActivationFunction(
-        Func<float, float> activationFunction,
-        Func<float, float> activationFunctionDerivative)
+    public LayerOptionBuilder SetActivationFunction(IActivationFunction activationFunction)
     {
         ArgumentNullException.ThrowIfNull(activationFunction);
-        ArgumentNullException.ThrowIfNull(activationFunctionDerivative);
 
         _activationFunction = activationFunction;
-        _activationFunctionDerivative = activationFunctionDerivative;
-        return this;
-    }
-
-    /// <summary>
-    /// Уствновить функцию активации и ее производную по типу 
-    /// </summary>
-    /// <param name="type">Тип функций</param>
-    /// <returns></returns>
-    public LayerOptionBuilder SetActivationFunction(
-        ActivationFunctionType type)
-    {
-        SetActivationFunction(
-            ActivationFunctions.GetActivationFunction(type),
-            ActivationFunctions.GetActivationFunctionDerivative(type));
-
         return this;
     }
 
@@ -56,8 +38,6 @@ public class LayerOptionBuilder
     {
         return new LayerOption(
             _neuronsCount,
-            _activationFunction,
-            _activationFunctionDerivative
-            );
+            _activationFunction);
     }
 }

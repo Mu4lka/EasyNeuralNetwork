@@ -1,4 +1,5 @@
 ﻿using EasyNeuralNetwork;
+using EasyNeuralNetwork.Activations;
 using System.Diagnostics;
 
 var model = CreateModel();
@@ -9,27 +10,29 @@ PlotLoss(model);
 
 static NeuralNetworkModel CreateModel()
 {
-    var modelbuilder = new NeuralNetworkModelBuilder();
+    var modelbuilder = new NeuralNetworkModelBuilder()
+        .SetInputSize(2);
 
     var sw = Stopwatch.StartNew();
-    var model = modelbuilder
-     .SetInputSize(2)
-     .AddLayer(x => x
-         .SetNeuronsCount(4)
-         .SetActivationFunction(ActivationFunctionType.Tanh))
-     .AddLayer(x => x
+
+    for (int i = 0; i < 2; i++)
+    {
+        modelbuilder.AddLayer(x => x
+         .SetNeuronsCount(5)
+         .SetActivationFunction(new TanhActivationFunction()));
+    }
+
+    modelbuilder.AddLayer(x => x
          .SetNeuronsCount(1)
-         .SetActivationFunction(ActivationFunctionType.Sigmoid))
-     .Build();
+         .SetActivationFunction(new SigmoidActivation()));
 
+    var model = modelbuilder.Build();
     sw.Stop();
-
     Console.WriteLine("Время билда: " + sw.Elapsed);
     Console.WriteLine();
 
     return model;
 }
-
 
 static void WriteModelInfo(NeuralNetworkModel model)
 {
@@ -41,7 +44,6 @@ static void WriteModelInfo(NeuralNetworkModel model)
     Console.WriteLine();
 }
 
-
 static void Train(NeuralNetworkModel model)
 {
     Console.WriteLine("-----Начало обучения------");
@@ -50,13 +52,13 @@ static void Train(NeuralNetworkModel model)
 
     Sample[] data =
     [
-       new([1f,1f],[0f]),
-       new([1f,0f],[1f]),
-       new([0f,1f],[1f]),
-       new([0f,0f],[0f]),
+       new([0f, 0f],[0f]),
+       new([1f, 0f],[1f]),
+       new([0f, 1f],[1f]),
+       new([1f, 1f],[0f]),
     ];
 
-    var epoch = 3000;
+    var epoch = 1000000;
 
     for (int i = 0; i < epoch; i++)
     {
@@ -64,7 +66,7 @@ static void Train(NeuralNetworkModel model)
 
         for (int j = 0; j < data.Length; j++)
         {
-            model.Train(data[j].input, data[j].target, 0.1f, true, historyStepCount: epoch / 10);
+            model.Train(data[j].input, data[j].target, 0.01f, true, historyStepCount: 2000);
         }
     }
 
@@ -80,7 +82,7 @@ static void Forward(NeuralNetworkModel model)
     Console.WriteLine("Шагов: " + model.TrainSteps);
     Console.WriteLine();
 
-    float[][] inputs = [[0, 0], [0, 1], [1, 0], [1, 1]];
+    float[][] inputs = [[0f, 0f], [0f, 1f], [1f, 0f], [1f, 1f]];
 
     for (int j = 0; j < inputs.Length; j++)
     {
