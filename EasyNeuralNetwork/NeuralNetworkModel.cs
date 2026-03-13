@@ -10,6 +10,12 @@ public class NeuralNetworkModel
     private readonly float[] _allWeights;
     private readonly float[] _allBias;
 
+    private readonly float[] _mWeights;
+    private readonly float[] _vWeights;
+
+    private readonly float[] _mBias;
+    private readonly float[] _vBias;
+
     private readonly List<float> _lossHistory = new();
 
     public IReadOnlyList<float> LossHistory => _lossHistory;
@@ -42,6 +48,12 @@ public class NeuralNetworkModel
         _allWeights = new float[totalWeights];
         _allBias = new float[totalBias];
 
+        _mWeights = new float[totalWeights];
+        _vWeights = new float[totalWeights];
+
+        _mBias = new float[totalBias];
+        _vBias = new float[totalBias];
+
         for (int i = 0; i < _allWeights.Length; i++)
             _allWeights[i] = Random.Shared.NextSingle() * 2f - 1f;
 
@@ -61,6 +73,10 @@ public class NeuralNetworkModel
                 option.ActivationFunction,
                 _allWeights,
                 _allBias,
+                _mWeights,
+                _vWeights,
+                _mBias,
+                _vBias,
                 weightOffset,
                 biasOffset,
                 option.NeuronsCount,
@@ -101,7 +117,7 @@ public class NeuralNetworkModel
         if (enableBackward)
         {
             for (int i = _layers.Length - 1; i >= 0; i--)
-                errors = _layers[i].Backward(errors, learningRate);
+                errors = _layers[i].Backward(errors, learningRate, TrainSteps + 1);
         }
 
         TrainSteps++;

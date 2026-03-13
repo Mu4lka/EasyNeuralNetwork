@@ -21,7 +21,7 @@ static NeuralNetworkModel CreateModel()
     {
         modelbuilder.AddLayer(x => x
          .SetNeuronsCount(8)
-         .SetActivationFunction(new ReluActivation()));
+         .SetActivationFunction(new TanhActivationFunction()));
     }
 
     modelbuilder.AddLayer(x => x
@@ -60,7 +60,7 @@ static void Train(NeuralNetworkModel model)
        new([1f, 1f],[0f]),
     ];
 
-    var epoch = 200;
+    var epoch = 35;
 
     for (int i = 0; i < epoch; i++)
     {
@@ -136,7 +136,7 @@ void Export(NeuralNetworkModel model)
     string json = JsonConvert.SerializeObject(model, settings);
     File.WriteAllText("model.json", json);
 
-    Console.WriteLine("JSON создан с private полями через Newtonsoft.Json!");
+    Console.WriteLine("model.json создан");
 }
 
 record struct Sample(float[] input, float[] target);

@@ -9,6 +9,12 @@ internal class Layer
     private readonly float[] _weights;
     private readonly float[] _bias;
 
+    private readonly float[] _mWeights;
+    private readonly float[] _vWeights;
+
+    private readonly float[] _mBias;
+    private readonly float[] _vBias;
+
     private readonly int _weightOffset;
     private readonly int _biasOffset;
 
@@ -22,10 +28,18 @@ internal class Layer
     private float[] _lastInput = null!;
     private float[] _lastOutput = null!;
 
+    private const float Beta1 = 0.9f;
+    private const float Beta2 = 0.999f;
+    private const float Epsilon = 1e-8f;
+
     internal Layer(
         IActivationFunction activation,
         float[] weights,
         float[] bias,
+        float[] mWeights,
+        float[] vWeights,
+        float[] mBias,
+        float[] vBias,
         int weightOffset,
         int biasOffset,
         int neurons,
@@ -35,6 +49,12 @@ internal class Layer
 
         _weights = weights;
         _bias = bias;
+
+        _mWeights = mWeights;
+        _vWeights = vWeights;
+
+        _mBias = mBias;
+        _vBias = vBias;
 
         _weightOffset = weightOffset;
         _biasOffset = biasOffset;
@@ -91,7 +111,7 @@ internal class Layer
         return output;
     }
 
-    public float[] Backward(float[] errors, float learningRate)
+    public float[] Backward(float[] errors, float learningRate, int step)
     {
         var weights = _weights;
         var input = _lastInput;
@@ -100,10 +120,17 @@ internal class Layer
         var activation = _activation;
         var buffer = _backwardBuffer;
 
-        int simd = Vector<float>.Count;
+        var mW = _mWeights;
+        var vW = _vWeights;
+
+        var mB = _mBias;
+        var vB = _vBias;
 
         for (int i = 0; i < buffer.Length; i++)
             buffer[i] = 0f;
+
+        float beta1Pow = MathF.Pow(Beta1, step);
+        float beta2Pow = MathF.Pow(Beta2, step);
 
         int offset = _weightOffset;
 
@@ -112,40 +139,38 @@ internal class Layer
             float derivative = activation.Derivative(output[n]);
             float delta = errors[n] * derivative;
 
-            var deltaVec = new Vector<float>(delta);
-
             int i = 0;
-
-            for (; i <= _inputs - simd; i += simd)
-            {
-                int index = offset + i;
-
-                var w = new Vector<float>(weights, index);
-                var inp = new Vector<float>(input, i);
-
-                var err = new Vector<float>(buffer, i);
-                err += w * deltaVec;
-                err.CopyTo(buffer, i);
-
-                var grad = deltaVec * inp;
-
-                w += grad * learningRate;
-
-                w.CopyTo(weights, index);
-            }
 
             for (; i < _inputs; i++)
             {
                 int index = offset + i;
 
-                float weight = weights[index];
+                float w = weights[index];
 
-                buffer[i] += delta * weight;
+                buffer[i] += delta * w;
 
-                weights[index] += learningRate * (delta * input[i]);
+                float grad = delta * input[i];
+
+                float m = mW[index] = Beta1 * mW[index] + (1 - Beta1) * grad;
+                float v = vW[index] = Beta2 * vW[index] + (1 - Beta2) * grad * grad;
+
+                float mHat = m / (1 - beta1Pow);
+                float vHat = v / (1 - beta2Pow);
+
+                weights[index] += learningRate * mHat / (MathF.Sqrt(vHat) + Epsilon);
             }
 
-            bias[_biasOffset + n] += learningRate * delta;
+            int bIndex = _biasOffset + n;
+
+            float gradB = delta;
+
+            float mb = mB[bIndex] = Beta1 * mB[bIndex] + (1 - Beta1) * gradB;
+            float vb = vB[bIndex] = Beta2 * vB[bIndex] + (1 - Beta2) * gradB * gradB;
+
+            float mbHat = mb / (1 - beta1Pow);
+            float vbHat = vb / (1 - beta2Pow);
+
+            bias[bIndex] += learningRate * mbHat / (MathF.Sqrt(vbHat) + Epsilon);
 
             offset += _inputs;
         }
