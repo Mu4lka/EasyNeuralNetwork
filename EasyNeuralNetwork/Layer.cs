@@ -78,32 +78,28 @@ internal class Layer
 
         _lastOutput = output;
 
-        var weights = _weights;
-        var bias = _bias;
-        var activation = _activation;
-
         int simd = Vector<float>.Count;
 
         int offset = _weightOffset;
 
         for (int n = 0; n < _neurons; n++)
         {
-            float sum = bias[_biasOffset + n];
+            float sum = _bias[_biasOffset + n];
 
             int i = 0;
 
             for (; i <= _inputs - simd; i += simd)
             {
                 var vInput = new Vector<float>(input, i);
-                var vWeight = new Vector<float>(weights, offset + i);
+                var vWeight = new Vector<float>(_weights, offset + i);
 
                 sum += Vector.Dot(vInput, vWeight);
             }
 
             for (; i < _inputs; i++)
-                sum += weights[offset + i] * input[i];
+                sum += _weights[offset + i] * input[i];
 
-            output[n] = activation.Activate(sum);
+            output[n] = _activation.Activate(sum);
 
             offset += _inputs;
         }
@@ -113,21 +109,7 @@ internal class Layer
 
     public float[] Backward(float[] errors, float learningRate, int step)
     {
-        var weights = _weights;
-        var input = _lastInput;
-        var output = _lastOutput;
-        var bias = _bias;
-        var activation = _activation;
-        var buffer = _backwardBuffer;
-
-        var mW = _mWeights;
-        var vW = _vWeights;
-
-        var mB = _mBias;
-        var vB = _vBias;
-
-        for (int i = 0; i < buffer.Length; i++)
-            buffer[i] = 0f;
+        ClearBackwardBuffer();
 
         float beta1Pow = MathF.Pow(Beta1, step);
         float beta2Pow = MathF.Pow(Beta2, step);
@@ -136,45 +118,89 @@ internal class Layer
 
         for (int n = 0; n < _neurons; n++)
         {
-            float derivative = activation.Derivative(output[n]);
-            float delta = errors[n] * derivative;
+            float delta = ComputeDelta(errors, n);
 
-            int i = 0;
+            UpdateNeuronWeights(delta, offset, learningRate, beta1Pow, beta2Pow);
 
-            for (; i < _inputs; i++)
-            {
-                int index = offset + i;
-
-                float w = weights[index];
-
-                buffer[i] += delta * w;
-
-                float grad = delta * input[i];
-
-                float m = mW[index] = Beta1 * mW[index] + (1 - Beta1) * grad;
-                float v = vW[index] = Beta2 * vW[index] + (1 - Beta2) * grad * grad;
-
-                float mHat = m / (1 - beta1Pow);
-                float vHat = v / (1 - beta2Pow);
-
-                weights[index] += learningRate * mHat / (MathF.Sqrt(vHat) + Epsilon);
-            }
-
-            int bIndex = _biasOffset + n;
-
-            float gradB = delta;
-
-            float mb = mB[bIndex] = Beta1 * mB[bIndex] + (1 - Beta1) * gradB;
-            float vb = vB[bIndex] = Beta2 * vB[bIndex] + (1 - Beta2) * gradB * gradB;
-
-            float mbHat = mb / (1 - beta1Pow);
-            float vbHat = vb / (1 - beta2Pow);
-
-            bias[bIndex] += learningRate * mbHat / (MathF.Sqrt(vbHat) + Epsilon);
+            UpdateBias(n, delta, learningRate, beta1Pow, beta2Pow);
 
             offset += _inputs;
         }
 
-        return buffer;
+        return _backwardBuffer;
+    }
+
+    private void ClearBackwardBuffer()
+    {
+        for (int i = 0; i < _backwardBuffer.Length; i++)
+            _backwardBuffer[i] = 0f;
+    }
+
+    private float ComputeDelta(float[] errors, int neuronIndex)
+    {
+        float derivative = _activation.Derivative(_lastOutput[neuronIndex]);
+        return errors[neuronIndex] * derivative;
+    }
+
+    private void UpdateNeuronWeights(
+        float delta,
+        int weightOffset,
+        float learningRate,
+        float beta1Pow,
+        float beta2Pow)
+    {
+        for (int i = 0; i < _inputs; i++)
+        {
+            int index = weightOffset + i;
+
+            float weight = _weights[index];
+
+            AccumulateBackwardError(i, weight, delta);
+
+            float grad = delta * _lastInput[i];
+
+            float m = UpdateFirstMoment(_mWeights, index, grad);
+            float v = UpdateSecondMoment(_vWeights, index, grad);
+
+            float mHat = m / (1 - beta1Pow);
+            float vHat = v / (1 - beta2Pow);
+
+            _weights[index] += learningRate * mHat / (MathF.Sqrt(vHat) + Epsilon);
+        }
+    }
+
+    private void AccumulateBackwardError(int inputIndex, float weight, float delta)
+    {
+        _backwardBuffer[inputIndex] += delta * weight;
+    }
+
+    private void UpdateBias(
+        int neuronIndex,
+        float delta,
+        float learningRate,
+        float beta1Pow,
+        float beta2Pow)
+    {
+        int index = _biasOffset + neuronIndex;
+
+        float grad = delta;
+
+        float m = UpdateFirstMoment(_mBias, index, grad);
+        float v = UpdateSecondMoment(_vBias, index, grad);
+
+        float mHat = m / (1 - beta1Pow);
+        float vHat = v / (1 - beta2Pow);
+
+        _bias[index] += learningRate * mHat / (MathF.Sqrt(vHat) + Epsilon);
+    }
+
+    private static float UpdateFirstMoment(float[] buffer, int index, float grad)
+    {
+        return buffer[index] = Beta1 * buffer[index] + (1 - Beta1) * grad;
+    }
+
+    private static float UpdateSecondMoment(float[] buffer, int index, float grad)
+    {
+        return buffer[index] = Beta2 * buffer[index] + (1 - Beta2) * grad * grad;
     }
 }
