@@ -6,7 +6,7 @@
 public class NeuralNetworkModelBuilder
 {
     private int _inputSize = 1;
-    private List<LayerOptionBuilder> _innerOptionBuilders = [];
+    private List<LayerOptionBuilder> _layerOptionBuilders = [];
 
     /// <summary>
     /// Устанавливает количество входов
@@ -32,18 +32,18 @@ public class NeuralNetworkModelBuilder
             configureAction(innerLayerbuilder);
         }
 
-        _innerOptionBuilders.Add(innerLayerbuilder);
+        _layerOptionBuilders.Add(innerLayerbuilder);
 
         return this;
     }
 
     /// <summary>
-    /// Удалить внутренние слои
+    /// Удалить все слои
     /// </summary>
     /// <returns></returns>
-    public NeuralNetworkModelBuilder RemoveInnerLayers()
+    public NeuralNetworkModelBuilder RemoveLayers()
     {
-        _innerOptionBuilders = [];
+        _layerOptionBuilders = [];
         return this;
     }
 
@@ -51,6 +51,6 @@ public class NeuralNetworkModelBuilder
     {
         return new NeuralNetworkModel(
             _inputSize,
-            [.. _innerOptionBuilders.Select(x => x.Build())]);
+            [.. _layerOptionBuilders.Select(x => x.Build())]);
     }
 }

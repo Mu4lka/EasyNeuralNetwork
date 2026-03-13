@@ -1,12 +1,14 @@
 ﻿using EasyNeuralNetwork;
 using EasyNeuralNetwork.Activations;
 using System.Diagnostics;
+using Newtonsoft.Json;
 
 var model = CreateModel();
 WriteModelInfo(model);
 Train(model);
 Forward(model);
 PlotLoss(model);
+Export(model);
 
 static NeuralNetworkModel CreateModel()
 {
@@ -15,11 +17,11 @@ static NeuralNetworkModel CreateModel()
 
     var sw = Stopwatch.StartNew();
 
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 1; i++)
     {
         modelbuilder.AddLayer(x => x
-         .SetNeuronsCount(5)
-         .SetActivationFunction(new TanhActivationFunction()));
+         .SetNeuronsCount(8)
+         .SetActivationFunction(new ReluActivation()));
     }
 
     modelbuilder.AddLayer(x => x
@@ -58,7 +60,7 @@ static void Train(NeuralNetworkModel model)
        new([1f, 1f],[0f]),
     ];
 
-    var epoch = 1000000;
+    var epoch = 200;
 
     for (int i = 0; i < epoch; i++)
     {
@@ -66,7 +68,7 @@ static void Train(NeuralNetworkModel model)
 
         for (int j = 0; j < data.Length; j++)
         {
-            model.Train(data[j].input, data[j].target, 0.01f, true, historyStepCount: 2000);
+            model.Train(data[j].input, data[j].target, 0.1f, true, historyStepCount: 1);
         }
     }
 
@@ -116,6 +118,25 @@ void PlotLoss(NeuralNetworkModel model)
                    loss.Select(x => (double)x).ToArray());
 
     plt.SavePng("loss.png", 600, 400);
+}
+
+void Export(NeuralNetworkModel model)
+{
+    var settings = new JsonSerializerSettings
+    {
+        Formatting = Formatting.Indented,
+        ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver
+        {
+            DefaultMembersSearchFlags = System.Reflection.BindingFlags.Public |
+                                            System.Reflection.BindingFlags.NonPublic |
+                                            System.Reflection.BindingFlags.Instance
+        }
+    };
+
+    string json = JsonConvert.SerializeObject(model, settings);
+    File.WriteAllText("model.json", json);
+
+    Console.WriteLine("JSON создан с private полями через Newtonsoft.Json!");
 }
 
 record struct Sample(float[] input, float[] target);
